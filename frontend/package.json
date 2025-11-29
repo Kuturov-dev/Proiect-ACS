@@ -1,0 +1,41 @@
+{
+  "name": "event-photo-app-frontend",
+  "version": "1.0.0",
+  "description": "Frontend React pentru aplicație evenimente",
+  "private": true,
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.20.1",
+    "react-scripts": "5.0.1",
+    "axios": "^1.6.2",
+    "qrcode.react": "^3.1.0",
+    "papaparse": "^5.4.1",
+    "web-vitals": "^3.5.0"
+  },
+  "scripts": {
+    "start": "set HOST=0.0.0.0&& set PORT=3000&& set BROWSER=none&& set WDS_SOCKET_HOST=0.0.0.0&& set WDS_SOCKET_PORT=3000&& react-scripts start",
+    "start:network": "set HOST=0.0.0.0&& set PORT=3000&& set BROWSER=none&& set WDS_SOCKET_HOST=0.0.0.0&& set WDS_SOCKET_PORT=3000&& react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject"
+  },
+  "_comment_proxy": "Proxy-ul este dezactivat pentru a permite detecția automată a IP-ului din rețea. Pentru development local, folosește detecția automată din api.js",
+  "eslintConfig": {
+    "extends": [
+      "react-app"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}
