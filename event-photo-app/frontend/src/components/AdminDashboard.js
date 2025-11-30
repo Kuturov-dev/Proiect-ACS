@@ -3,8 +3,7 @@ import axios from 'axios';
 import EventSettings from './EventSettings';
 import QRGenerator from './QRGenerator';
 import GalleryView from './GalleryView';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+import { API_URL } from '../config/api';
 
 function AdminDashboard({ onLogout }) {
   const [activeTab, setActiveTab] = useState('events');
