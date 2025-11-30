@@ -1,9 +1,7 @@
-
 import React, { useState } from 'react';
 import axios from 'axios';
 import Papa from 'papaparse';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+import { API_URL } from '../config/api';
 
 function QRGenerator({ event, onUpdate }) {
   const [csvFile, setCsvFile] = useState(null);
