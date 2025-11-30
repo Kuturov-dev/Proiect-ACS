@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import Papa from 'papaparse';
 
-import { API_URL } from '../utils/api';
+import { getApiUrl } from '../utils/api';
 
 function QRGenerator({ event, onUpdate }) {
   // csvFile este setat în handleFileUpload dar nu este folosit explicit
@@ -32,6 +32,7 @@ function QRGenerator({ event, onUpdate }) {
 
   const loadGuests = async () => {
     try {
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/events/${event._id}/guests`,
         getAuthHeaders()
@@ -70,6 +71,7 @@ function QRGenerator({ event, onUpdate }) {
 
     try {
       setLoading(true);
+      const API_URL = getApiUrl();
 
       const res = await axios.post(
         `${API_URL}/admin/events/${event._id}/qrcodes/generate`,
@@ -105,6 +107,7 @@ function QRGenerator({ event, onUpdate }) {
 
   const handleDownloadQR = async () => {
     try {
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/events/${event._id}/qrcodes/download`,
         {
@@ -139,6 +142,7 @@ function QRGenerator({ event, onUpdate }) {
 
     try {
       setLoading(true);
+      const API_URL = getApiUrl();
       const res = await axios.post(
         `${API_URL}/admin/events/${event._id}/qrcodes/regenerate`,
         {},
@@ -171,6 +175,7 @@ function QRGenerator({ event, onUpdate }) {
     }
 
     try {
+      const API_URL = getApiUrl();
       await axios.delete(
         `${API_URL}/admin/guests/${guestId}`,
         getAuthHeaders()

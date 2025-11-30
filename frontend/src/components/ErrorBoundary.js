@@ -12,9 +12,13 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Error caught by boundary:', error, errorInfo);
-    // Previenește erorile să se propagheze mai departe
-    if (error && error.toString) {
-      console.error('Error details:', error.toString(), error.stack);
+    // Log detaliat pentru debugging
+    console.error('Error stack:', error.stack);
+    console.error('Component stack:', errorInfo.componentStack);
+    
+    // Previne "Script error" generică
+    if (error.message === 'Script error.' || !error.message) {
+      console.error('Generic script error detected. This may be a cross-origin issue.');
     }
   }
 
@@ -28,12 +32,9 @@ class ErrorBoundary extends React.Component {
   }
 
   componentWillUnmount() {
-    // Elimină handler-ele când componenta este demontată
+    // Elimină handler-ul când componenta este demontată
     if (this.rejectionHandler) {
       window.removeEventListener('unhandledrejection', this.rejectionHandler);
-    }
-    if (this.errorHandler) {
-      window.removeEventListener('error', this.errorHandler);
     }
   }
 

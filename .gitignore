@@ -3,8 +3,9 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+# package-lock.json se include în Git pentru consistență
 
-# Environment variables
+# Environment variables (conțin credențiale)
 .env
 .env.local
 .env.development.local
@@ -16,44 +17,56 @@ build/
 dist/
 *.log
 
-# OS files
-.DS_Store
-Thumbs.db
-desktop.ini
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# Uploads and temporary files
-backend/uploads/files/*
-!backend/uploads/files/.gitkeep
-backend/uploads/temp/*
-backend/qrcodes/*.png
-backend/qrcodes/*.pdf
-backend/qrcodes/*.zip
-
-# Batch scripts (optional - uncomment if you don't want to track them)
-# *.bat
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-
-# MongoDB
-data/
-
-# Test coverage
-coverage/
-.nyc_output/
+# Uploads și fișiere generate de utilizatori
+backend/uploads/
+backend/qrcodes/
+backend/uploads/**/*
+backend/qrcodes/**/*
+!backend/uploads/.gitkeep
+!backend/qrcodes/.gitkeep
 
 # Temporary files
 *.tmp
 *.temp
-*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# Backups
 *.backup
+*.bak
+.env.backup
+
+# MongoDB
+*.db
+*.sqlite
+
+# Testing
+coverage/
+.nyc_output/
+
+# Logs
+logs/
+*.log
+
+# Nu exclude package.json și package-lock.json din root
+!package.json
+!package-lock.json
 

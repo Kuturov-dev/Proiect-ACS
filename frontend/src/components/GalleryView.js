@@ -2,26 +2,44 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
-import { API_URL, getApiUrl } from '../utils/api';
+import { getApiUrl } from '../utils/api';
 
 // Obține URL-ul backend-ului fără /api pentru fișiere statice
 const getBaseUrl = () => {
-  const apiUrl = getApiUrl();
-  // Elimină /api din URL
-  let baseUrl = apiUrl.replace('/api', '').replace(/\/$/, ''); // Elimină și trailing slash
-  // Dacă nu există protocol, folosește origin-ul curent
-  if (!baseUrl.startsWith('http')) {
-    baseUrl = window.location.origin;
+  if (typeof window === 'undefined') {
+    return 'http://localhost:5000';
   }
-  // Asigură-te că nu se termină cu /
-  baseUrl = baseUrl.replace(/\/$/, '');
+  
+  const apiUrl = getApiUrl();
+  // Elimină /api din URL pentru a obține base URL-ul backend-ului
+  let baseUrl = apiUrl.replace('/api', '').replace(/\/$/, ''); // Elimină și trailing slash
+  
+  // Pentru fișiere statice, folosește același hostname ca frontend-ul, dar cu portul backend-ului (5000)
+  const currentHost = window.location.hostname;
+  
+  // Dacă accesezi de pe IP (nu localhost), folosește același IP pentru backend
+  if (currentHost !== 'localhost' && currentHost !== '127.0.0.1') {
+    baseUrl = `http://${currentHost}:5000`;
+  } else {
+    // Pentru localhost, folosește localhost:5000
+    baseUrl = 'http://localhost:5000';
+  }
+  
   console.log('[GalleryView] BASE_URL pentru fișiere statice:', baseUrl);
   console.log('[GalleryView] API_URL:', apiUrl);
+  console.log('[GalleryView] Current hostname:', currentHost);
   return baseUrl;
 };
 
 function GalleryView({ event, initialFilter = 'all' }) {
-  const [baseUrl, setBaseUrl] = useState(getBaseUrl());
+  // Recalculează baseUrl la fiecare render pentru a detecta IP-ul corect
+  const [baseUrl, setBaseUrl] = useState(() => getBaseUrl());
+  
+  // Recalculează baseUrl când se schimbă hostname-ul (pentru acces din rețea)
+  React.useEffect(() => {
+    const newBaseUrl = getBaseUrl();
+    setBaseUrl(newBaseUrl);
+  }, []);
   const [uploads, setUploads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState(initialFilter); // 'all', 'photo', 'video'
@@ -80,6 +98,7 @@ function GalleryView({ event, initialFilter = 'all' }) {
   const loadUploads = async () => {
     try {
       setLoading(true);
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/events/${event._id}/uploads`,
         getAuthHeaders()
@@ -94,6 +113,7 @@ function GalleryView({ event, initialFilter = 'all' }) {
 
   const handleDownloadAll = async () => {
     try {
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/events/${event._id}/uploads/download`,
         {
@@ -124,6 +144,7 @@ function GalleryView({ event, initialFilter = 'all' }) {
     }
 
     try {
+      const API_URL = getApiUrl();
       const res = await axios.post(
         `${API_URL}/admin/events/${event._id}/uploads/download-selected`,
         { fileIds: selectedFiles },
@@ -161,6 +182,7 @@ function GalleryView({ event, initialFilter = 'all' }) {
         tokenStart: authHeaders.headers.Authorization?.substring(0, 20)
       });
 
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/uploads/${upload._id}/download`,
         {

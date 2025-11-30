@@ -3,6 +3,28 @@ import ReactDOM from 'react-dom/client';
 import './styles/App.css';
 import App from './App';
 
+// Handler global pentru erori neprinse
+window.addEventListener('error', (event) => {
+  console.error('Global error handler:', event.error || event.message);
+  // Previne afișarea "Script error" generică
+  if (event.message && event.message !== 'Script error.') {
+    console.error('Error details:', {
+      message: event.message,
+      filename: event.filename,
+      lineno: event.lineno,
+      colno: event.colno,
+      error: event.error
+    });
+  }
+  // Nu oprește propagarea - lasă ErrorBoundary să gestioneze
+});
+
+// Handler pentru promise rejections neprinse
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+  // Previne afișarea în consolă a erorilor generice
+});
+
 // Fallback pentru cazul în care root nu există
 const rootElement = document.getElementById('root');
 
@@ -20,10 +42,10 @@ if (!rootElement) {
 } else {
   try {
     const root = ReactDOM.createRoot(rootElement);
+    // StrictMode dezactivat temporar pentru a preveni "Script error" pe mobile
+    // Poate fi reactivat după ce problema este rezolvată
     root.render(
-      <React.StrictMode>
-        <App />
-      </React.StrictMode>
+      <App />
     );
   } catch (error) {
     console.error('Error rendering app:', error);

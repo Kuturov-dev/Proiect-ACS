@@ -101,6 +101,28 @@ router.get('/verify-token', authenticateAdmin, async (req, res) => {
   });
 });
 
+// Endpoint pentru obținerea IP-ului curent al serverului
+router.get('/network-ip', authenticateAdmin, async (req, res) => {
+  try {
+    const { getNetworkIP } = require('../utils/getNetworkIP');
+    const networkIP = getNetworkIP();
+    const baseUrl = `http://${networkIP}:3000`;
+    
+    res.json({
+      success: true,
+      ip: networkIP,
+      baseUrl: baseUrl,
+      frontendUrl: baseUrl,
+      backendUrl: `http://${networkIP}:5000`
+    });
+  } catch (error) {
+    res.status(500).json({ 
+      success: false,
+      error: error.message 
+    });
+  }
+});
+
 // Creează eveniment nou
 router.post('/events', authenticateAdmin, async (req, res) => {
   try {
@@ -276,24 +298,43 @@ router.post('/events/:id/qrcodes/regenerate', authenticateAdmin, async (req, res
     const QRCode = require('qrcode');
     const path = require('path');
     const fs = require('fs');
-    const os = require('os');
+    const { getNetworkIP } = require('../utils/getNetworkIP');
 
-    // Funcție pentru a obține IP-ul local
-    function getLocalIP() {
+    // Folosește funcția centralizată pentru detectarea IP-ului (ignoră VMware COMPLET)
+    let networkIP = getNetworkIP();
+    
+    // Verificare suplimentară - NU permite niciodată IP-uri VMware
+    if (networkIP.startsWith('192.168.52.') || networkIP.startsWith('192.168.232.')) {
+      console.error('[REGENERARE] ERORE: IP VMware detectat! Forțez căutarea unui alt IP...');
+      // Reia căutarea fără VMware
+      const os = require('os');
       const networkInterfaces = os.networkInterfaces();
+      const ignoredPrefixes = ['127.', '169.254.', '192.168.52.', '192.168.232.'];
+      networkIP = 'localhost'; // Default
+      
       for (const interfaceName in networkInterfaces) {
+        if (interfaceName.includes('VMware') || interfaceName.includes('VMnet')) {
+          continue; // Sări peste interfețele VMware
+        }
+        
         const interfaces = networkInterfaces[interfaceName];
         for (const iface of interfaces) {
-          if (iface.family === 'IPv4' && !iface.internal) {
-            return iface.address;
+          if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
+            const address = iface.address;
+            const shouldIgnore = ignoredPrefixes.some(prefix => address.startsWith(prefix));
+            if (!shouldIgnore) {
+              networkIP = address;
+              console.log(`[REGENERARE] IP WiFi detectat: ${address} (interfață: ${interfaceName})`);
+              break;
+            }
           }
         }
+        if (networkIP !== 'localhost') break;
       }
-      return 'localhost';
     }
-
-    const localIP = getLocalIP();
-    const baseUrl = `http://${localIP}:3000`;
+    
+    const baseUrl = `http://${networkIP}:3000`;
+    console.log('[REGENERARE] Folosind IP real din rețea (ignoră VMware):', baseUrl);
     const qrDir = path.join(__dirname, '..', 'qrcodes');
 
     // Găsește toți invitații pentru acest eveniment

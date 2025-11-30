@@ -16,7 +16,8 @@ function App() {
       const validateToken = async () => {
         try {
           const axios = (await import('axios')).default;
-          const { API_URL } = await import('./utils/api');
+          const { getApiUrl } = await import('./utils/api');
+          const API_URL = getApiUrl();
           const res = await axios.get(`${API_URL}/admin/verify-token`, {
             headers: { Authorization: `Bearer ${token}` }
           });

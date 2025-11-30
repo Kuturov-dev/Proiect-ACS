@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
-import { API_URL } from '../utils/api';
+import { getApiUrl } from '../utils/api';
 import ParticlesBackground from './ParticlesBackground';
 
 function AdminLogin({ onLogin }) {
@@ -15,6 +15,7 @@ function AdminLogin({ onLogin }) {
     setLoading(true);
 
     try {
+      const API_URL = getApiUrl();
       const res = await axios.post(`${API_URL}/admin/login`, {
         username,
         password,
@@ -32,6 +33,7 @@ function AdminLogin({ onLogin }) {
         setError(err.response.data?.message || `Eroare ${err.response.status}: ${err.response.statusText}`);
       } else if (err.request) {
         // Request made but no response
+        const API_URL = getApiUrl();
         setError(`Nu s-a putut conecta la server. Verifică dacă backend-ul rulează pe ${API_URL}`);
       } else {
         // Something else happened

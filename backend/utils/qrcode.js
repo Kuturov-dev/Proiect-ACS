@@ -7,26 +7,46 @@ const archiver = require('archiver');
 const crypto = require('crypto');
 const os = require('os');
 
-// Funcție pentru a obține IP-ul local din rețea
-function getLocalIP() {
-  const networkInterfaces = os.networkInterfaces();
-  for (const interfaceName in networkInterfaces) {
-    const interfaces = networkInterfaces[interfaceName];
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address;
-      }
-    }
-  }
-  return 'localhost';
-}
+// Folosește funcția centralizată pentru detectarea IP-ului (ignoră VMware)
+const { getNetworkIP } = require('./getNetworkIP');
 
 // Funcție pentru a obține baseUrl pentru QR-uri
-// Folosește IP-ul local din rețea
+// Folosește IP-ul real din rețea (ignoră VMware COMPLET)
 function getBaseUrl() {
-  const localIP = getLocalIP();
-  const baseUrl = `http://${localIP}:3000`;
-  console.log('[QR] Folosind IP local din rețea:', baseUrl);
+  const networkIP = getNetworkIP();
+  
+  // Verificare suplimentară - NU permite niciodată IP-uri VMware
+  if (networkIP.startsWith('192.168.52.') || networkIP.startsWith('192.168.232.')) {
+    console.error('[QR] ERORE: IP VMware detectat! Forțez căutarea unui alt IP...');
+    // Reia căutarea fără VMware
+    const os = require('os');
+    const networkInterfaces = os.networkInterfaces();
+    const ignoredPrefixes = ['127.', '169.254.', '192.168.52.', '192.168.232.'];
+    
+    for (const interfaceName in networkInterfaces) {
+      if (interfaceName.includes('VMware') || interfaceName.includes('VMnet')) {
+        continue; // Sări peste interfețele VMware
+      }
+      
+      const interfaces = networkInterfaces[interfaceName];
+      for (const iface of interfaces) {
+        if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
+          const address = iface.address;
+          const shouldIgnore = ignoredPrefixes.some(prefix => address.startsWith(prefix));
+          if (!shouldIgnore) {
+            console.log(`[QR] IP WiFi detectat: ${address} (interfață: ${interfaceName})`);
+            return `http://${address}:3000`;
+          }
+        }
+      }
+    }
+    
+    console.warn('[QR] NU s-a găsit IP WiFi valid, folosind localhost');
+    return 'http://localhost:3000';
+  }
+  
+  const baseUrl = `http://${networkIP}:3000`;
+  console.log('[QR] Folosind IP real din rețea (ignoră VMware):', baseUrl);
   return baseUrl;
 }
 
@@ -90,32 +110,47 @@ async function generateQRCodes(eventId, guests, qrType) {
     let qrUrl;
     
     if (existingUniversalGuest) {
-      // Folosește QR-ul existent
-      qrCode = existingUniversalGuest.qrCode;
-      console.log(`[UNIVERSAL QR] Folosind QR code universal existent:`, qrCode);
-    } else {
-      // Generează un QR nou
-      qrCode = await generateUniqueCode();
-      console.log(`[UNIVERSAL QR] Generare QR code universal nou:`, qrCode);
+      // Șterge vechiul QR și fișierul asociat înainte de a crea unul nou
+      const oldQrCode = existingUniversalGuest.qrCode;
+      const oldFileName = `universal-${oldQrCode}.png`;
+      const oldFilePath = path.join(__dirname, '..', 'qrcodes', oldFileName);
       
-      // Creăm un marker guest pentru identificare (nu va fi folosit pentru upload)
-      const markerGuest = new Guest({
-        name: 'QR Universal',
-        email: '',
-        table: 'Universal',
-        eventId,
-        qrCode,
-        qrType: 'universal'
-      });
-      await markerGuest.save();
-      savedGuests.push(markerGuest);
+      // Șterge fișierul QR vechi dacă există
+      if (fs.existsSync(oldFilePath)) {
+        try {
+          fs.unlinkSync(oldFilePath);
+          console.log(`[UNIVERSAL QR] Șters fișierul QR vechi: ${oldFileName}`);
+        } catch (err) {
+          console.warn(`[UNIVERSAL QR] Nu s-a putut șterge fișierul QR vechi:`, err.message);
+        }
+      }
+      
+      // Șterge vechiul guest marker din baza de date
+      await Guest.deleteOne({ _id: existingUniversalGuest._id });
+      console.log(`[UNIVERSAL QR] Șters vechiul QR universal din baza de date`);
     }
+    
+    // Generează un QR nou (mereu unul nou)
+    qrCode = await generateUniqueCode();
+    console.log(`[UNIVERSAL QR] Generare QR code universal nou:`, qrCode);
+    
+    // Creăm un marker guest pentru identificare (nu va fi folosit pentru upload)
+    const markerGuest = new Guest({
+      name: 'QR Universal',
+      email: '',
+      table: 'Universal',
+      eventId,
+      qrCode,
+      qrType: 'universal'
+    });
+    await markerGuest.save();
+    savedGuests.push(markerGuest);
     
     const baseUrl = getBaseUrl();
     qrUrl = `${baseUrl}/guest/${qrCode}`;
     fileName = `universal-${qrCode}.png`;
     
-    // Regenerează imaginea QR (în cazul în care URL-ul s-a schimbat)
+    // Generează imaginea QR
     await generateQRImage(qrUrl, fileName);
 
     qrCodes[qrCode] = {
@@ -280,6 +315,7 @@ async function generateQRCodes(eventId, guests, qrType) {
 
 // Generează un ZIP cu toate QR-urile pentru un eveniment
 async function generateQRZip(eventId, eventName) {
+  const { normalizeTableName } = require('./tableNormalizer');
   const qrDir = path.join(__dirname, '..', 'qrcodes');
   const tempDir = path.join(__dirname, '..', 'uploads', 'temp');
 
@@ -310,7 +346,7 @@ async function generateQRZip(eventId, eventName) {
           } else if (guest.qrType === 'universal') {
             qrFileName = `universal-${guest.qrCode}.png`;
           } else {
-            qrFileName = `table-${guest.table.replace(/\s/g, '_')}-${guest.qrCode}.png`;
+            qrFileName = `table-${normalizeTableName(guest.table)}-${guest.qrCode}.png`;
           }
 
           const qrPath = path.join(qrDir, qrFileName);
@@ -319,8 +355,8 @@ async function generateQRZip(eventId, eventName) {
           if (!addedFiles.has(qrFileName) && fs.existsSync(qrPath)) {
             const zipName =
               guest.qrType === 'individual'
-                ? `${guest.name.replace(/\s/g, '_')}-${guest.table}.png`
-                : `${guest.table}.png`;
+                ? `${guest.name.replace(/\s/g, '_')}-${normalizeTableName(guest.table)}.png`
+                : `${normalizeTableName(guest.table)}.png`;
 
             archive.file(qrPath, { name: zipName });
             addedFiles.add(qrFileName);

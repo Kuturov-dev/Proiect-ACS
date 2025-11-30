@@ -66,7 +66,13 @@ app.use('/uploads', (req, res, next) => {
     // Header-urile sunt setate deja în middleware-ul de mai sus
   }
 }));
-app.use('/qrcodes', express.static(path.join(__dirname, 'qrcodes')));
+// Middleware pentru QR codes cu CORS headers
+app.use('/qrcodes', (req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Range');
+  next();
+}, express.static(path.join(__dirname, 'qrcodes')));
 
 // Set UTF-8 encoding for JSON responses (nu pentru fișiere statice)
 app.use((req, res, next) => {
@@ -146,40 +152,30 @@ app.use((err, req, res, next) => {
   });
 });
 
-// 404 handler
+// 404 handler - TREBUIE să fie după toate rutele, dar ÎNAINTE de app.listen()
 app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+  res.status(404).json({ error: 'Route not found', path: req.path });
 });
-
 
 // Pornește serverul - acceptă conexiuni din rețea
 const PORT = process.env.PORT || 5000;
-const HOST = process.env.HOST || '0.0.0.0'; // 0.0.0.0 permite conexiuni din rețea
+const { getNetworkIP } = require('./utils/getNetworkIP');
 
-// Obține IP-ul local pentru afișare
-const os = require('os');
-const networkInterfaces = os.networkInterfaces();
-let localIP = 'localhost';
-
-// Găsește primul IP IPv4 non-internal
-for (const interfaceName in networkInterfaces) {
-  const interfaces = networkInterfaces[interfaceName];
-  for (const iface of interfaces) {
-    // Verifică pentru IPv4 și pentru familia de adrese (Node.js >= 18 folosește 'IPv4', mai vechi folosește număr)
-    if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
-      localIP = iface.address;
-      break;
-    }
-  }
-  if (localIP !== 'localhost') break;
-}
+// Detectează IP-ul real din rețea pentru afișare (nu pentru binding)
+const networkIP = getNetworkIP();
+// Folosește 0.0.0.0 pentru binding - permite conexiuni pe localhost ȘI din rețea
+const HOST = process.env.HOST || '0.0.0.0';
 
 app.listen(PORT, HOST, () => {
   console.log(`🚀 Server running on port ${PORT}`);
   console.log(`📱 Backend URL: http://localhost:${PORT}`);
-  console.log(`🌐 Network URL: http://${localIP}:${PORT}`);
-  console.log(`🔗 API Endpoint: http://${localIP}:${PORT}/api`);
-  console.log(`\n💡 Pentru acces din rețea, folosește: http://${localIP}:${PORT}`);
+  if (networkIP !== 'localhost') {
+    console.log(`🌐 Network URL: http://${networkIP}:${PORT}`);
+    console.log(`🔗 API Endpoint: http://${networkIP}:${PORT}/api`);
+    console.log(`\n💡 Pentru acces din rețea, folosește: http://${networkIP}:${PORT}`);
+  } else {
+    console.log(`⚠️  IP-ul din rețea nu a fost detectat. Folosește localhost.`);
+  }
 });
 
 module.exports = app;

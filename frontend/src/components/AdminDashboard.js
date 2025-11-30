@@ -6,7 +6,7 @@ import QRGenerator from './QRGenerator';
 import GalleryView from './GalleryView';
 import ParticlesBackground from './ParticlesBackground';
 
-import { API_URL } from '../utils/api';
+import { getApiUrl } from '../utils/api';
 
 function AdminDashboard({ onLogout }) {
   const [activeTab, setActiveTab] = useState('events');
@@ -16,19 +16,23 @@ function AdminDashboard({ onLogout }) {
   const [statistics, setStatistics] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [galleryFilter, setGalleryFilter] = useState('all'); // Pentru filtrul galeriei
+  const [currentIP, setCurrentIP] = useState(null);
+  const [lastKnownIP, setLastKnownIP] = useState(null);
+  const [ipChanged, setIpChanged] = useState(false);
 
-  const getAuthHeaders = () => {
+  const getAuthHeaders = useCallback(() => {
     const token = localStorage.getItem('adminToken');
     return {
       headers: {
         Authorization: `Bearer ${token}`,
       },
     };
-  };
+  }, []);
 
   const loadEvents = useCallback(async () => {
     try {
       setLoading(true);
+      const API_URL = getApiUrl();
       const res = await axios.get(`${API_URL}/admin/events`, getAuthHeaders());
       setEvents(res.data.events);
 
@@ -58,6 +62,7 @@ function AdminDashboard({ onLogout }) {
 
   const loadEventStatistics = useCallback(async (eventId) => {
     try {
+      const API_URL = getApiUrl();
       const res = await axios.get(
         `${API_URL}/admin/events/${eventId}`,
         getAuthHeaders()
@@ -78,8 +83,100 @@ function AdminDashboard({ onLogout }) {
     }
   }, [selectedEvent, loadEventStatistics]);
 
+  // Verifică IP-ul curent al serverului
+  const checkNetworkIP = useCallback(async () => {
+    try {
+      const API_URL = getApiUrl();
+      const res = await axios.get(`${API_URL}/admin/network-ip`, getAuthHeaders());
+      
+      if (res.data.success) {
+        const newIP = res.data.ip;
+        const storedIP = localStorage.getItem('lastKnownIP');
+        
+        // Actualizează IP-ul curent
+        setCurrentIP(newIP);
+        
+        // Verifică dacă IP-ul s-a schimbat (ignoră localhost)
+        if (storedIP && storedIP !== newIP && storedIP !== 'localhost' && newIP !== 'localhost') {
+          // IP-ul s-a schimbat - afișează notificare
+          if (!ipChanged) {
+            setIpChanged(true);
+            setLastKnownIP(storedIP);
+          }
+        } else if (!storedIP && newIP !== 'localhost') {
+          // Prima dată - salvează IP-ul doar dacă nu este localhost
+          localStorage.setItem('lastKnownIP', newIP);
+          setLastKnownIP(newIP);
+        } else if (storedIP === newIP && ipChanged) {
+          // IP-ul s-a întors la valoarea salvată - ascunde notificarea
+          setIpChanged(false);
+        }
+      }
+    } catch (err) {
+      console.error('Eroare la verificarea IP-ului:', err);
+      // Dacă serverul nu răspunde, nu face nimic (poate fi o problemă temporară)
+    }
+  }, [ipChanged, getAuthHeaders]);
+
+  // Verifică IP-ul la încărcare și periodic
+  useEffect(() => {
+    // Verifică imediat
+    checkNetworkIP();
+    
+    // Verifică la fiecare 30 de secunde
+    const interval = setInterval(() => {
+      checkNetworkIP();
+    }, 30000);
+    
+    return () => clearInterval(interval);
+  }, [checkNetworkIP]);
+
+  // Funcție pentru regenerare rapidă a QR codes-urilor
+  const handleQuickRegenerateQR = useCallback(async () => {
+    if (!selectedEvent) {
+      alert('Selectează mai întâi un eveniment!');
+      return;
+    }
+
+    if (!window.confirm(
+      `IP-ul s-a schimbat de la ${lastKnownIP} la ${currentIP}.\n\n` +
+      'Dorești să regenerezi toate QR-urile pentru acest eveniment cu noul IP?'
+    )) {
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const API_URL = getApiUrl();
+      const res = await axios.post(
+        `${API_URL}/admin/events/${selectedEvent._id}/qrcodes/regenerate`,
+        {},
+        getAuthHeaders()
+      );
+
+      if (res.data.success) {
+        alert(
+          `✅ Succes! ${res.data.regenerated} QR-uri regenerate cu noul IP: ${currentIP}`
+        );
+        // Actualizează IP-ul salvat
+        localStorage.setItem('lastKnownIP', currentIP);
+        setLastKnownIP(currentIP);
+        setIpChanged(false);
+        await loadEvents();
+      }
+    } catch (err) {
+      alert(
+        'Eroare la regenerarea QR-urilor: ' +
+          (err.response?.data?.error || err.message)
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedEvent, currentIP, lastKnownIP, getAuthHeaders, loadEvents]);
+
   const handleCreateEvent = async (formData) => {
     try {
+      const API_URL = getApiUrl();
       const res = await axios.post(
         `${API_URL}/admin/events`,
         formData,
@@ -109,6 +206,7 @@ function AdminDashboard({ onLogout }) {
     }
 
     try {
+      const API_URL = getApiUrl();
       await axios.delete(
         `${API_URL}/admin/events/${eventId}`,
         getAuthHeaders()
@@ -182,11 +280,16 @@ function AdminDashboard({ onLogout }) {
       {/* Header cu design modern - stil exemplu */}
       <header className="admin-header">
         <div className="admin-header__wrapper">
-          <div className="admin-header__logo">
-            <div className="admin-header__title">
-              <h1>Panou Admin</h1>
-              <p>Gestionează evenimentele și încărcările</p>
-            </div>
+            <div className="admin-header__logo">
+              <div className="admin-header__title">
+                <h1>Panou Admin</h1>
+                <p>Gestionează evenimentele și încărcările</p>
+                {currentIP && currentIP !== 'localhost' && (
+                  <p style={{ fontSize: '12px', opacity: 0.8, marginTop: '4px' }}>
+                    🌐 IP rețea: <strong>{currentIP}</strong>
+                  </p>
+                )}
+              </div>
             <button 
               className="admin-header__menu-toggle"
               onClick={() => setMenuOpen(!menuOpen)}
@@ -243,6 +346,79 @@ function AdminDashboard({ onLogout }) {
           </div>
         </div>
       </header>
+
+      {/* Notificare schimbare IP */}
+      {ipChanged && currentIP && lastKnownIP && (
+        <div style={{
+          backgroundColor: '#fef3c7',
+          border: '2px solid #f59e0b',
+          borderRadius: '8px',
+          padding: '16px',
+          margin: '16px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '16px',
+          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+        }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ 
+              fontWeight: 'bold', 
+              fontSize: '16px', 
+              color: '#92400e',
+              marginBottom: '8px'
+            }}>
+              ⚠️ IP-ul rețelei s-a schimbat!
+            </div>
+            <div style={{ color: '#78350f', fontSize: '14px' }}>
+              IP anterior: <strong>{lastKnownIP}</strong> → IP nou: <strong>{currentIP}</strong>
+            </div>
+            <div style={{ color: '#78350f', fontSize: '13px', marginTop: '8px' }}>
+              QR codes-urile existente nu vor mai funcționa. Regenerează-le pentru a funcționa cu noul IP.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            {selectedEvent && (
+              <button
+                onClick={handleQuickRegenerateQR}
+                disabled={loading}
+                style={{
+                  backgroundColor: '#f59e0b',
+                  color: 'white',
+                  border: 'none',
+                  padding: '10px 20px',
+                  borderRadius: '6px',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  fontWeight: '600',
+                  fontSize: '14px',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {loading ? 'Se regenerează...' : '🔄 Regenerează QR-uri'}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setIpChanged(false);
+                localStorage.setItem('lastKnownIP', currentIP);
+                setLastKnownIP(currentIP);
+              }}
+              style={{
+                backgroundColor: 'transparent',
+                color: '#92400e',
+                border: '1px solid #f59e0b',
+                padding: '10px 16px',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                fontWeight: '500',
+                fontSize: '14px'
+              }}
+            >
+              Ignoră
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Content */}
       <div className="dashboard-content">

@@ -7,28 +7,46 @@ const Guest = require('../models/Guest');
 const QRCode = require('qrcode');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
-
-// Funcție pentru a obține IP-ul local din rețea
-function getLocalIP() {
-  const networkInterfaces = os.networkInterfaces();
-  for (const interfaceName in networkInterfaces) {
-    const interfaces = networkInterfaces[interfaceName];
-    for (const iface of interfaces) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address;
-      }
-    }
-  }
-  return 'localhost';
-}
+// Folosește funcția centralizată pentru detectarea IP-ului (ignoră VMware)
+const { getNetworkIP } = require('../utils/getNetworkIP');
 
 // Funcție pentru a obține baseUrl
-// Folosește IP-ul local din rețea
+// Folosește IP-ul real din rețea (ignoră VMware COMPLET)
 function getBaseUrl() {
-  const localIP = getLocalIP();
-  const baseUrl = `http://${localIP}:3000`;
-  console.log('[REGENERARE] Folosind IP local:', baseUrl);
+  let networkIP = getNetworkIP();
+  
+  // Verificare suplimentară - NU permite niciodată IP-uri VMware
+  if (networkIP.startsWith('192.168.52.') || networkIP.startsWith('192.168.232.')) {
+    console.error('[REGENERARE] ERORE: IP VMware detectat! Forțez căutarea unui alt IP...');
+    // Reia căutarea fără VMware
+    const os = require('os');
+    const networkInterfaces = os.networkInterfaces();
+    const ignoredPrefixes = ['127.', '169.254.', '192.168.52.', '192.168.232.'];
+    networkIP = 'localhost'; // Default
+    
+    for (const interfaceName in networkInterfaces) {
+      if (interfaceName.includes('VMware') || interfaceName.includes('VMnet')) {
+        continue; // Sări peste interfețele VMware
+      }
+      
+      const interfaces = networkInterfaces[interfaceName];
+      for (const iface of interfaces) {
+        if ((iface.family === 'IPv4' || iface.family === 4) && !iface.internal) {
+          const address = iface.address;
+          const shouldIgnore = ignoredPrefixes.some(prefix => address.startsWith(prefix));
+          if (!shouldIgnore) {
+            networkIP = address;
+            console.log(`[REGENERARE] IP WiFi detectat: ${address} (interfață: ${interfaceName})`);
+            break;
+          }
+        }
+      }
+      if (networkIP !== 'localhost') break;
+    }
+  }
+  
+  const baseUrl = `http://${networkIP}:3000`;
+  console.log('[REGENERARE] Folosind IP real din rețea (ignoră VMware):', baseUrl);
   return baseUrl;
 }
 
